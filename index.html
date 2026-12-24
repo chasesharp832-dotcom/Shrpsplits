@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multitrack studio</title>
+<meta name="claude:search" content="A browser multitrack studio for rehearsal and mixing. Upload a full song and split it into vocals, drums, bass and other instruments with an AI model running in the browser, or upload your own recordings as separate tracks. Each track has volume, pan, mute, solo, color and a draggable timeline position, with a synced click track, saved mixes, projects and WAV or MP3 export. Looks like a dark DAW mixer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#000000;--panel:#0b0f0b;--panel2:#121a13;--line:#1f3322;--ink:#ecf5ee;--mute:#8fa894;--acc:#22e06b;--sel:#7dffa8;--solo:#ffd23d;--hdr:230px}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Archivo,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer}
+button:hover{border-color:#2f5a3a}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#021a0a;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+input[type=number],input[type=text],select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:16px;min-height:40px}
+input[type=range]{accent-color:var(--acc)}
+header{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:18px;font-weight:800;margin:0 8px 0 0;letter-spacing:-.01em}
+header h1 b{color:var(--acc)}
+#pname{flex:1 1 200px;font-weight:600;max-width:420px}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.bar label{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:13px}
+.bar .grp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-right:10px;margin-right:2px;border-right:1px solid var(--line)}
+.bar .grp:last-child{border-right:0}
+#time{font:600 22px/1 ui-monospace,Menlo,monospace;min-width:120px;color:var(--sel)}
+#play{min-width:84px}
+.filebtn{position:relative;overflow:hidden;display:inline-flex;align-items:center}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+#job{display:none;padding:10px 16px;background:#061a0c;border-bottom:1px solid #1d5a30}
+#job .meter{height:8px;background:#0f2b17;border-radius:4px;overflow:hidden;margin-top:6px}
+#job .meter i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#msg{display:none;padding:10px 16px;background:#06140a;border-bottom:1px solid #1d5a30}
+#msg.err{background:#2e1a1a;border-color:#6a2f2f}
+main{display:grid;grid-template-columns:var(--hdr) minmax(0,1fr);position:relative}
+#heads{border-right:1px solid var(--line);background:var(--panel)}
+#scroller{overflow-x:auto;overflow-y:hidden;position:relative}
+#lanes{position:relative}
+.ruler{height:34px;border-bottom:1px solid var(--line);background:var(--panel);position:relative;cursor:pointer}
+.ruler i{position:absolute;top:0;bottom:0;border-left:1px solid #1f3a25;font:11px/1 ui-monospace,monospace;color:var(--mute);padding:3px 0 0 3px;font-style:normal}
+.ruler i.bar{border-left-color:#2f6b42;color:var(--ink)}
+.hcorner{height:34px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 10px;color:var(--mute);font-size:12px}
+.th{height:96px;border-bottom:1px solid var(--line);padding:6px 8px;display:grid;grid-template-columns:6px minmax(0,1fr);gap:6px}
+.th .sw{border-radius:3px}
+.th .r1{display:flex;gap:4px;align-items:center}
+.th .r1 input[type=text]{flex:1;min-height:30px;padding:3px 6px;font-size:14px;background:transparent;border-color:transparent}
+.th .r1 input[type=text]:hover,.th .r1 input[type=text]:focus{border-color:var(--line)}
+.th input[type=color]{width:26px;height:26px;border:0;padding:0;background:none;cursor:pointer}
+.th .r2{display:flex;gap:4px;align-items:center;margin-top:3px}
+.th .r2 button{min-height:30px;min-width:30px;padding:2px 6px;font-size:12px;font-weight:700}
+.th .m.on{background:#2a3d2e;border-color:#4f7a58}
+.th .s.on{background:var(--solo);border-color:var(--solo);color:#1a1500}
+.th .r3{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:4px;align-items:center;font-size:11px;color:var(--mute);margin-top:4px}
+.th .r3 input{width:100%}
+.th .tag{font-size:10px;color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:1px 4px;white-space:nowrap}
+.lane{height:96px;border-bottom:1px solid var(--line);position:relative}
+.clip{position:absolute;top:6px;bottom:6px;border-radius:6px;overflow:hidden;cursor:grab;touch-action:none;border:1px solid rgba(255,255,255,.18)}
+.clip.drag{cursor:grabbing;outline:2px solid #fff}
+.clip span{position:absolute;left:6px;top:3px;font-size:11px;font-weight:600;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap}
+.clip canvas{position:absolute;inset:0;width:100%;height:100%}
+.clip.dim{opacity:.35}
+#gridlines{position:absolute;top:34px;bottom:0;left:0;right:0;pointer-events:none}
+#gridlines i{position:absolute;top:0;bottom:0;border-left:1px solid rgba(255,255,255,.04)}
+#gridlines i.bar{border-left-color:rgba(255,255,255,.1)}
+#ph{position:absolute;top:0;bottom:0;width:2px;background:var(--sel);pointer-events:none;z-index:5}
+.empty{padding:48px 24px;text-align:center;color:var(--mute);grid-column:1/-1}
+.empty h2{color:var(--ink);font-size:28px;margin:0 0 8px;line-height:1.1}
+.empty .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;max-width:760px;margin:22px auto 0;text-align:left}
+.empty .cards div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.empty .cards h3{margin:0 0 6px;color:var(--ink);font-size:17px}
+.empty .cards p{margin:0 0 12px;font-size:14px}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(560px,94vw)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{margin:0 0 12px;font-size:20px}
+.plist{display:grid;gap:8px;max-height:60vh;overflow:auto;margin:10px 0}
+.prow{display:flex;gap:6px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px}
+.prow.cur{border-color:var(--acc)}
+.prow .nm{flex:1;font-weight:600}
+.prow small{color:var(--mute);display:block;font-weight:400}
+.prow button{min-height:34px;padding:4px 8px;font-size:13px}
+.note{font-size:12px;color:var(--mute)}
+.row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;min-height:38px}
+.seg button.on{background:var(--panel2);color:var(--acc);font-weight:600}
+body.simple .bar,body.simple main{display:none}
+body:not(.simple) #simple{display:none}
+#simple{max-width:880px;margin:0 auto;padding:20px 16px 60px}
+.hero{border:2px dashed #1f3a25;border-radius:18px;padding:56px 20px;text-align:center;background:var(--panel)}
+.hero.over{border-color:var(--acc);background:#071a0d}
+.hero h2{font-size:40px;line-height:1.05;margin:0 0 10px;letter-spacing:-.02em}
+.hero p{color:var(--mute);max-width:520px;margin:0 auto 22px}
+.hero .filebtn button{font-size:18px;padding:14px 26px}
+.hero .stems{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:24px}
+.hero .stems span{border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px;color:var(--mute)}
+.player{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px}
+.player h2{margin:0 0 12px;font-size:24px;line-height:1.1}
+.ov{position:relative;height:72px;border-radius:10px;background:var(--bg);overflow:hidden;cursor:pointer;touch-action:none}
+.ov canvas{position:absolute;inset:0;width:100%;height:100%}
+.ov .prog{position:absolute;top:0;bottom:0;left:0;background:rgba(34,224,107,.22);border-right:2px solid var(--acc);pointer-events:none}
+.ctl{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+.ctl .big{width:60px;height:60px;border-radius:50%;font-size:22px;padding:0;background:var(--acc);border-color:var(--acc);color:#021a0a}
+.ctl .tm{font:600 16px ui-monospace,Menlo,monospace;color:var(--mute)}
+.ctl .sp{flex:1}
+.ctl label{display:flex;gap:6px;align-items:center;color:var(--mute);font-size:13px}
+.stemlist{display:grid;gap:10px;margin-top:16px}
+.stem{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.stem.off{opacity:.5}
+.stem .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:18px;color:#14161a}
+.stem .nm{display:flex;justify-content:space-between;gap:8px;font-weight:600;margin-bottom:4px}
+.stem .nm b{font:600 14px ui-monospace,monospace;color:var(--mute)}
+.stem input[type=range]{width:100%;height:28px}
+.stem .bt{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.stem .bt button{min-width:44px;min-height:44px;font-weight:700}
+.stem .m.on{background:#2a3d2e;border-color:#4f7a58}
+.stem .s.on{background:var(--solo);border-color:var(--solo);color:#1a1500}
+.extras{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin-top:16px}
+.extras>div{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.extras h3{width:100%;margin:0;font-size:14px;color:var(--mute);font-weight:600}
+.extras label{display:flex;gap:6px;align-items:center;font-size:14px}
+@media(max-width:700px){:root{--hdr:156px}.th .r3{grid-template-columns:auto 1fr}.th .tag{display:none}#time{font-size:18px;min-width:96px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Multi<b>track</b></h1>
+  <input id="pname" type="text" aria-label="Project name" value="Untitled project">
+  <span class="seg" role="group" aria-label="View"><button id="vSimple">Mixer</button><button id="vStudio">Studio</button></span>
+  <button id="projBtn">Projects</button>
+  <button id="saveBtn" class="pri">Save</button>
+</header>
+
+<div class="bar">
+  <div class="grp">
+    <button id="play" class="pri" aria-label="Play">▶ Play</button>
+    <button id="stop" aria-label="Back to start">■</button>
+    <span id="time">0:00.0</span>
+  </div>
+  <div class="grp">
+    <span class="filebtn"><button tabindex="-1">+ Add tracks</button><input id="addFiles" type="file" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac,.aif,.aiff" multiple aria-label="Add audio tracks"></span>
+    <span class="filebtn"><button tabindex="-1">✦ AI split a song</button><input id="aiFile" type="file" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac" aria-label="Upload a song to split with AI"></span>
+  </div>
+  <div class="grp">
+    <label><input id="clickOn" type="checkbox"> Click</label>
+    <label>BPM <input id="bpm" type="number" min="30" max="300" step="0.1" value="120" style="width:84px"></label>
+    <button id="tap">Tap</button>
+    <label>Time <select id="ts"><option>2/4</option><option>3/4</option><option selected>4/4</option><option>5/4</option><option>6/8</option><option>7/8</option><option>12/8</option></select></label>
+    <label>Count-in <select id="countIn"><option value="0">Off</option><option value="1" selected>1 bar</option><option value="2">2 bars</option></select></label>
+    <label>Sound <select id="clickSound"><option value="beep">Beep</option><option value="wood">Woodblock</option><option value="stick">Stick</option><option value="hat">Hi-hat</option></select></label>
+    <label>Vol <input id="clickVol" type="range" min="0" max="1" step="0.01" value="0.6" style="width:80px"></label>
+    <label title="Moves bar 1 to line up with the song's first downbeat">Bar 1 at <input id="clickOffset" type="number" step="0.01" value="0" style="width:84px"> s</label>
+  </div>
+  <div class="grp">
+    <label>Mix <select id="mixSel"><option value="">Current settings</option></select></label>
+    <button id="mixSave">Save mix as…</button>
+    <button id="mixDel" disabled>Delete mix</button>
+  </div>
+  <div class="grp">
+    <label><input id="expClick" type="checkbox"> Click in export</label>
+    <button id="expWav">Export WAV</button>
+    <button id="expMp3">Export MP3</button>
+    <label>Zoom <input id="zoom" type="range" min="8" max="120" value="40" style="width:90px"></label>
+  </div>
+</div>
+
+<div id="job"><b id="jobTitle">Separating…</b> <span id="jobText" class="note"></span><div class="meter"><i id="jobBar"></i></div></div>
+<div id="msg" role="status"></div>
+
+<section id="simple"></section>
+<main id="main">
+  <div id="heads"></div>
+  <div id="scroller"><div id="lanes"></div></div>
+</main>
+
+<dialog id="projDlg">
+  <h2>Projects</h2>
+  <div class="plist" id="plist"></div>
+  <p class="note">Projects and audio are saved in this browser on this device.</p>
+  <div class="row"><button id="newProj" class="pri">New project</button><button id="closeProj">Close</button></div>
+</dialog>
+
+<dialog id="askDlg">
+  <h2 id="askTitle">Name</h2>
+  <form id="askForm" method="dialog"><input id="askInput" type="text" style="width:100%">
+  <div class="row"><button type="button" id="askCancel">Cancel</button><button class="pri" id="askOk">OK</button></div></form>
+</dialog>
+
+<script type="module">
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const SR = 44100;
+
+/* ---------- storage (IndexedDB) ---------- */
+let dbp = null;
+function idb() {
+  if (dbp) return dbp;
+  dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('multitrack-studio', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('projects', { keyPath: 'id' }); r.result.createObjectStore('assets', { keyPath: 'id' }); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  return dbp;
+}
+async function tx(store, mode, fn) {
+  const d = await idb();
+  return new Promise((res, rej) => {
+    const t = d.transaction(store, mode), s = t.objectStore(store);
+    const r = fn(s);
+    t.oncomplete = () => res(r && r.result);
+    t.onerror = () => rej(t.error);
+  });
+}
+const putP = (p) => tx('projects', 'readwrite', (s) => s.put(p));
+const getAllP = () => tx('projects', 'readonly', (s) => s.getAll());
+const delP = (id) => tx('projects', 'readwrite', (s) => s.delete(id));
+const putA = (a) => tx('assets', 'readwrite', (s) => s.put(a));
+const getA = (id) => tx('assets', 'readonly', (s) => s.get(id));
+
+/* ---------- state ---------- */
+const COLORS = ['#ff6b3d', '#3ddc97', '#4aa8ff', '#ffd23d', '#c77dff', '#ff5d8f', '#56e0e0', '#a3d65c', '#ff9f43', '#8f9bff'];
+const guessColor = (n, i) => {
+  n = n.toLowerCase();
+  if (/drum|kick|snare|perc/.test(n)) return '#ff6b3d';
+  if (/bass/.test(n)) return '#4aa8ff';
+  if (/lead.*voc|vocal|vox|sing/.test(n)) return '#ff5d8f';
+  if (/back|bgv|choir|harm/.test(n)) return '#c77dff';
+  if (/acoustic/.test(n)) return '#a3d65c';
+  if (/guitar|gtr/.test(n)) return '#ffd23d';
+  if (/piano|key|organ|synth/.test(n)) return '#56e0e0';
+  if (/click|metro/.test(n)) return '#9aa1ad';
+  return COLORS[i % COLORS.length];
+};
+const newProject = (name = 'Untitled project') => ({ id: uid(), name, created: Date.now(), updated: Date.now(), bpm: 120, ts: '4/4', countIn: 1, clickOn: false, clickVol: 0.6, clickSound: 'beep', clickOffset: 0, expClick: false, tracks: [], mixes: [], mixId: '' });
+let P = newProject();
+let dirty = false;
+const buffers = new Map(); // assetId -> AudioBuffer
+const peaks = new Map();   // assetId -> Float32Array (max abs per 1/200 s)
+
+function msg(text, err) { const m = $('msg'); m.textContent = text; m.className = err ? 'err' : ''; m.style.display = text ? 'block' : 'none'; clearTimeout(msg.t); if (text && !err) msg.t = setTimeout(() => msg(''), 6000); }
+function touch() { dirty = true; P.updated = Date.now(); clearTimeout(touch.t); touch.t = setTimeout(save, 800); }
+async function save() { try { await putP(JSON.parse(JSON.stringify(P))); dirty = false; } catch (e) { msg('Could not save in this browser: ' + e.message, true); } }
+
+/* ---------- audio engine ---------- */
+let ctx = null, master = null;
+const nodes = new Map(); // trackId -> {gain, pan}
+function ac() {
+  if (!ctx) { ctx = new AudioContext({ latencyHint: 'interactive' }); master = ctx.createGain(); const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.1; master.connect(lim); lim.connect(ctx.destination); }
+  if (ctx.state === 'suspended') ctx.resume();
+  return ctx;
+}
+function trackNodes(t) {
+  let n = nodes.get(t.id);
+  if (!n) { const g = ctx.createGain(), p = ctx.createStereoPanner(); g.connect(p); p.connect(master); n = { gain: g, pan: p }; nodes.set(t.id, n); }
+  return n;
+}
+const anySolo = () => P.tracks.some((t) => t.solo);
+const audible = (t) => !t.mute && (!anySolo() || t.solo);
+function applyMix() {
+  if (view === 'simple') { clearTimeout(applyMix.t); applyMix.t = setTimeout(drawOverview, 120); }
+  if (!ctx) return;
+  for (const t of P.tracks) { const n = trackNodes(t); n.gain.gain.setTargetAtTime(audible(t) ? t.vol : 0, ctx.currentTime, 0.01); n.pan.pan.setTargetAtTime(t.pan, ctx.currentTime, 0.01); }
+}
+let playing = false, t0 = 0, startPos = 0, pos = 0, sources = [], clickTimer = null, nextBeat = 0, countInEnd = 0;
+const beatsPerBar = () => +P.ts.split('/')[0];
+const spb = () => 60 / P.bpm;
+const songLen = () => P.tracks.reduce((m, t) => { const b = buffers.get(t.assetId); return b ? Math.max(m, t.offset + b.duration) : m; }, 0);
+function clickAt(c, dest, when, accent) {
+  const g = c.createGain(); g.connect(dest);
+  const v = P.clickVol * (accent ? 1 : 0.65);
+  if (P.clickSound === 'hat' || P.clickSound === 'wood') {
+    const len = Math.floor(c.sampleRate * 0.06), b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len / (P.clickSound === 'hat' ? 6 : 10)));
+    const s = c.createBufferSource(); s.buffer = b;
+    const f = c.createBiquadFilter(); f.type = P.clickSound === 'hat' ? 'highpass' : 'bandpass'; f.frequency.value = P.clickSound === 'hat' ? 7000 : (accent ? 1800 : 1200); f.Q.value = P.clickSound === 'hat' ? 0.7 : 8;
+    s.connect(f); f.connect(g); g.gain.value = v * (P.clickSound === 'wood' ? 4 : 1.5); s.start(when);
+  } else {
+    const o = c.createOscillator(); o.type = P.clickSound === 'stick' ? 'square' : 'sine';
+    o.frequency.value = accent ? 1600 : 1000; o.connect(g);
+    g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(v * (P.clickSound === 'stick' ? 0.35 : 1), when + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, when + (P.clickSound === 'stick' ? 0.03 : 0.07));
+    o.start(when); o.stop(when + 0.1);
+  }
+}
+function beatIndexAt(songT) { return Math.ceil((songT - P.clickOffset) / spb() - 1e-6); }
+function scheduleClicks() {
+  if (!playing) return;
+  const horizon = ctx.currentTime + 0.15;
+  if (P.clickOn) {
+    for (;;) {
+      const songT = P.clickOffset + nextBeat * spb();
+      const when = t0 + (songT - startPos);
+      if (when > horizon) break;
+      if (when >= ctx.currentTime - 0.01) { const bpb = beatsPerBar(); clickAt(ctx, master, when, ((nextBeat % bpb) + bpb) % bpb === 0); }
+      nextBeat++;
+    }
+  }
+  pos = startPos + (ctx.currentTime - t0);
+  if (pos > songLen() + 0.5 && songLen() > 0) stop(true);
+}
+function play(withCountIn = true) {
+  if (!P.tracks.length && !P.clickOn) { msg('Add a track or turn on the click first.'); return; }
+  ac(); applyMix();
+  const lead = 0.08;
+  const ci = withCountIn ? P.countIn * beatsPerBar() : 0;
+  t0 = ctx.currentTime + lead + ci * spb();
+  startPos = pos;
+  for (let k = ci; k > 0; k--) clickAt(ctx, master, t0 - k * spb(), (ci - k) % beatsPerBar() === 0);
+  countInEnd = t0;
+  for (const t of P.tracks) {
+    const b = buffers.get(t.assetId); if (!b) continue;
+    const s = ctx.createBufferSource(); s.buffer = b; s.connect(trackNodes(t).gain);
+    const rel = startPos - t.offset;
+    if (rel < 0) s.start(t0 - rel); else if (rel < b.duration) s.start(t0, rel); else continue;
+    sources.push(s);
+  }
+  nextBeat = beatIndexAt(startPos);
+  playing = true;
+  clickTimer = setInterval(scheduleClicks, 25);
+  scheduleClicks();
+  $('play').textContent = '❚❚ Pause';
+  tick();
+}
+function stop(toStart) {
+  for (const s of sources) { try { s.stop(); } catch {} }
+  sources = []; clearInterval(clickTimer);
+  if (playing) pos = Math.max(0, startPos + (ctx.currentTime - t0));
+  playing = false;
+  if (toStart === true) pos = 0;
+  $('play').textContent = '▶ Play';
+  drawPH();
+}
+function restartIfPlaying() { if (playing) { stop(); play(false); } }
+function seek(t) { pos = Math.max(0, t); if (playing) { stop(); play(false); } else drawPH(); }
+function fmt(t) { const neg = t < 0; t = Math.abs(t); const m = Math.floor(t / 60), s = t - m * 60; return (neg ? '-' : '') + m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); }
+function tick() {
+  if (!playing) return;
+  const now = ctx.currentTime;
+  if (now < countInEnd) { const left = Math.ceil((countInEnd - now) / spb()); $('time').textContent = 'Count ' + left; }
+  else { pos = startPos + (now - t0); $('time').textContent = fmt(pos); }
+  drawPH(true);
+  requestAnimationFrame(tick);
+}
+
+/* ---------- decoding & assets ---------- */
+async function decode(blob) {
+  const c = new OfflineAudioContext(2, 1, SR);
+  const raw = await c.decodeAudioData(await blob.arrayBuffer());
+  if (raw.sampleRate === SR && raw.numberOfChannels === 2) return raw;
+  const o = new OfflineAudioContext(2, Math.ceil(raw.duration * SR), SR);
+  const s = o.createBufferSource(); s.buffer = raw; s.connect(o.destination); s.start();
+  return o.startRendering();
+}
+function computePeaks(b) {
+  const per = Math.floor(b.sampleRate / 200), n = Math.ceil(b.length / per), out = new Float32Array(n);
+  const L = b.getChannelData(0), R = b.numberOfChannels > 1 ? b.getChannelData(1) : L;
+  for (let i = 0; i < n; i++) { let m = 0; const e = Math.min(b.length, (i + 1) * per); for (let j = i * per; j < e; j += 4) { const v = Math.max(Math.abs(L[j]), Math.abs(R[j])); if (v > m) m = v; } out[i] = m; }
+  return out;
+}
+async function loadAsset(id) {
+  if (buffers.has(id)) return buffers.get(id);
+  const a = await getA(id); if (!a) throw new Error('missing audio');
+  const b = await decode(a.blob); buffers.set(id, b); peaks.set(id, computePeaks(b)); return b;
+}
+function wav16(chs, sr) {
+  const n = chs[0].length, nc = chs.length, buf = new ArrayBuffer(44 + n * nc * 2), v = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * nc * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, nc, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * nc * 2, true); v.setUint16(32, nc * 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * nc * 2, true);
+  let o = 44; for (let i = 0; i < n; i++) for (let c = 0; c < nc; c++) { const s = Math.max(-1, Math.min(1, chs[c][i])); v.setInt16(o, s < 0 ? s * 32768 : s * 32767, true); o += 2; }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+const baseName = (f) => f.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Track';
+async function addTrackFromBlob(blob, name, extra = {}) {
+  const b = extra.buffer || await decode(blob);
+  const id = uid();
+  await putA({ id, blob, name });
+  buffers.set(id, b); peaks.set(id, computePeaks(b));
+  const t = { id: uid(), name, color: guessColor(name, P.tracks.length), assetId: id, offset: 0, vol: 1, pan: 0, mute: false, solo: false, source: 'upload', ...extra };
+  delete t.buffer;
+  P.tracks.push(t);
+  return t;
+}
+
+/* ---------- rendering ---------- */
+let pps = 40;
+let view = 'simple';
+try { view = localStorage.getItem('mt-view') || 'simple'; } catch {}
+function setView(v) { view = v; try { localStorage.setItem('mt-view', v); } catch {} render(); }
+function render() {
+  document.body.classList.toggle('simple', view === 'simple');
+  $('vSimple').classList.toggle('on', view === 'simple'); $('vStudio').classList.toggle('on', view !== 'simple');
+  if (view === 'simple') { $('pname').value = P.name; renderSimple(); return; }
+  $('pname').value = P.name;
+  for (const k of ['bpm', 'ts', 'clickVol', 'clickSound', 'clickOffset']) $(k).value = P[k];
+  $('countIn').value = String(P.countIn); $('clickOn').checked = P.clickOn; $('expClick').checked = !!P.expClick;
+  $('mixSel').innerHTML = '<option value="">Current settings</option>' + P.mixes.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+  $('mixSel').value = P.mixId || ''; $('mixDel').disabled = !P.mixId;
+  const heads = $('heads'), lanes = $('lanes');
+  if (!P.tracks.length) {
+    heads.style.display = 'none'; $('scroller').style.display = 'none';
+    let e = document.querySelector('.empty');
+    if (!e) { e = document.createElement('div'); e.className = 'empty'; $('main').appendChild(e); }
+    e.innerHTML = `<h2>Start a multitrack project</h2><p>Two ways in, and you can mix them in one project.</p>
+      <div class="cards"><div><h3>✦ Split a full song with AI</h3><p>Upload an MP3 or WAV. Demucs, Meta's open source separation model, runs in your browser and returns real vocals, drums, bass and other-instrument stems as separate tracks.</p><span class="filebtn"><button class="pri" tabindex="-1">Choose a song</button><input type="file" accept="audio/*" data-ai aria-label="Choose a song to split"></span></div>
+      <div><h3>+ Upload your own tracks</h3><p>Pick several recordings at once, such as Drums.mp3, Bass.wav and Lead Vocal.mp3. Each file becomes its own track you can line up on the timeline.</p><span class="filebtn"><button class="pri" tabindex="-1">Choose files</button><input type="file" accept="audio/*" multiple data-add aria-label="Choose audio files"></span></div></div>`;
+    e.querySelector('[data-ai]').onchange = (ev) => aiSplit(ev.target.files[0]);
+    e.querySelector('[data-add]').onchange = (ev) => addFiles(ev.target.files);
+    return;
+  }
+  document.querySelector('.empty')?.remove();
+  heads.style.display = ''; $('scroller').style.display = '';
+  const anyS = anySolo();
+  heads.innerHTML = '<div class="hcorner">Tracks · drag clips to sync</div>' + P.tracks.map((t, i) => `
+    <div class="th" data-i="${i}"><div class="sw" style="background:${esc(t.color)}"></div><div>
+      <div class="r1"><input type="color" value="${esc(t.color)}" data-k="color" aria-label="Track color"><input type="text" value="${esc(t.name)}" data-k="name" aria-label="Track name"><span class="tag">${t.source === 'ai' ? 'AI stem' : t.source === 'orig' ? 'Original' : 'Upload'}</span></div>
+      <div class="r2"><button class="m ${t.mute ? 'on' : ''}" data-a="mute" aria-pressed="${t.mute}" title="Mute">M</button><button class="s ${t.solo ? 'on' : ''}" data-a="solo" aria-pressed="${t.solo}" title="Solo">S</button>
+        <button data-a="left" title="Nudge 10 ms earlier">◀</button><button data-a="right" title="Nudge 10 ms later">▶</button>
+        ${t.source !== 'ai' ? '<button data-a="split" title="Split this track into stems with AI">✦</button>' : ''}<button data-a="del" title="Remove track">✕</button></div>
+      <div class="r3"><span>Vol</span><input type="range" min="0" max="1.5" step="0.01" value="${t.vol}" data-k="vol" aria-label="Volume"><span>Pan</span><input type="range" min="-1" max="1" step="0.01" value="${t.pan}" data-k="pan" aria-label="Pan"></div>
+    </div></div>`).join('');
+  const len = Math.max(songLen() + 10, 60), W = Math.ceil(len * pps);
+  lanes.style.width = W + 'px';
+  let rul = '', grid = '';
+  const bpb = beatsPerBar(), step = spb();
+  const showBeats = step * pps > 14;
+  for (let n = Math.floor(-P.clickOffset / step); ; n++) {
+    const t = P.clickOffset + n * step; if (t > len) break; if (t < 0) continue;
+    const isBar = ((n % bpb) + bpb) % bpb === 0;
+    if (!isBar && !showBeats) continue;
+    const barNo = Math.floor(n / bpb) + 1;
+    const skip = !isBar || (bpb * step * pps < 34 && barNo % 4 !== 1);
+    rul += `<i class="${isBar ? 'bar' : ''}" style="left:${t * pps}px">${isBar && !skip ? barNo : ''}</i>`;
+    grid += `<i class="${isBar ? 'bar' : ''}" style="left:${t * pps}px"></i>`;
+  }
+  lanes.innerHTML = `<div class="ruler" id="ruler">${rul}</div><div id="gridlines">${grid}</div>` + P.tracks.map((t, i) => {
+    const b = buffers.get(t.assetId); const w = b ? b.duration * pps : 0;
+    return `<div class="lane"><div class="clip ${audible(t) ? '' : 'dim'}" data-i="${i}" style="left:${t.offset * pps}px;width:${w}px;background:${esc(t.color)}33;border-color:${esc(t.color)}"><canvas></canvas><span>${esc(t.name)}${b ? '' : ' (loading…)'}</span></div></div>`;
+  }).join('') + '<div id="ph"></div>';
+  lanes.querySelectorAll('.clip').forEach((el) => drawWave(el, P.tracks[+el.dataset.i]));
+  drawPH();
+}
+const STEM_ICON = (n) => { n = n.toLowerCase(); if (/^other/.test(n)) return '♪'; if (/vocal|vox/.test(n)) return 'V'; if (/drum/.test(n)) return 'D'; if (/bass/.test(n)) return 'B'; if (/guitar/.test(n)) return 'G'; if (/piano|key/.test(n)) return 'K'; if (/original/.test(n)) return '♫'; return (n.trim()[0] || '?').toUpperCase(); };
+function renderSimple() {
+  const el = $('simple');
+  if (!P.tracks.length) {
+    el.innerHTML = `<div class="hero" id="drop"><h2>Upload a song.<br>Mix every part.</h2>
+      <p>The AI pulls your song apart into vocals, drums, bass and the other instruments. Then turn each part up, down or off while it plays.</p>
+      <span class="filebtn"><button class="pri" tabindex="-1">Choose a song</button><input type="file" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac" id="sFile" aria-label="Choose a song"></span>
+      <p class="note" style="margin-top:14px">or drop an MP3 or WAV here · works best in desktop Chrome, Edge or Safari</p>
+      <div class="stems"><span>Vocals</span><span>Drums</span><span>Bass</span><span>Other instruments</span></div></div>
+      <p class="note" style="text-align:center;margin-top:14px">Have separate recordings already? Switch to Studio and use Add tracks.</p>`;
+    $('sFile').onchange = (e) => { aiSplit(e.target.files[0]); e.target.value = ''; };
+    const d = $('drop');
+    d.ondragover = (e) => { e.preventDefault(); d.classList.add('over'); };
+    d.ondragleave = () => d.classList.remove('over');
+    d.ondrop = (e) => { e.preventDefault(); d.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) aiSplit(f); };
+    return;
+  }
+  const hasStems = P.tracks.some((t) => t.source !== 'orig');
+  const list = P.tracks.map((t, i) => ({ t, i })).filter(({ t }) => !hasStems || t.source !== 'orig');
+  const orig = P.tracks.find((t) => t.source === 'orig');
+  el.innerHTML = `<div class="player"><div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px"><h2 style="margin:0">${esc(P.name)}</h2><span class="filebtn"><button class="pri" tabindex="-1">✦ Split a new song</button><input type="file" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac" id="sFile3" aria-label="Split a new song"></span></div>
+    <div class="ov" id="ov"><canvas></canvas><div class="prog"></div></div>
+    <div class="ctl"><button class="big" id="splay" aria-label="Play or pause">▶</button>
+      <button id="sback" aria-label="Back 10 seconds">−10s</button><button id="sfwd" aria-label="Forward 10 seconds">+10s</button>
+      <span class="tm" id="stime"></span><span class="sp"></span>
+      <button id="sreset">Reset all to 100%</button></div></div>
+    ${hasStems && P.tracks.some((t) => t.source === 'ai') ? '' : '<p class="note" style="margin:14px 2px 0">These tracks have not been split yet. Press ✦ Split into parts on a full song to pull out vocals, drums, bass and other instruments.</p>'}
+    <div class="stemlist">${list.map(({ t, i }) => `<div class="stem ${audible(t) ? '' : 'off'}" data-i="${i}">
+      <div class="ic" style="background:${esc(t.color)}">${esc(STEM_ICON(t.name))}</div>
+      <div><div class="nm"><span>${esc(t.name)}</span><b>${Math.round(t.vol * 100)}%</b></div>
+        <input type="range" min="0" max="1.5" step="0.01" value="${t.vol}" aria-label="${esc(t.name)} volume"></div>
+      <div class="bt">${t.source !== 'ai' ? '<button class="pri" data-a="split" title="Use AI to split this into vocals, drums, bass and other">✦ Split into parts</button>' : ''}<button class="m ${t.mute ? 'on' : ''}" data-a="mute" aria-pressed="${t.mute}" title="Mute">M</button><button class="s ${t.solo ? 'on' : ''}" data-a="solo" aria-pressed="${t.solo}" title="Solo">S</button></div></div>`).join('')}</div>
+    <div class="extras">
+      <div><h3>Click track</h3><label><input type="checkbox" id="sClick" ${P.clickOn ? 'checked' : ''}> On</label><label>BPM <input type="number" id="sBpm" min="30" max="300" step="0.1" value="${P.bpm}" style="width:80px"></label><button id="sTap">Tap</button><span class="note">More click settings in Studio</span></div>
+      <div><h3>Saved mixes</h3><select id="sMix" aria-label="Saved mix"><option value="">Current settings</option>${P.mixes.map((m) => `<option value="${esc(m.id)}" ${m.id === P.mixId ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select><button id="sMixSave">Save mix</button></div>
+      <div><h3>Download your mix</h3><button id="sWav">WAV</button><button id="sMp3">MP3</button>${orig && hasStems ? '' : ''}</div>
+      <div><h3>Song</h3><span class="filebtn"><button tabindex="-1">Split another song</button><input type="file" accept="audio/*" id="sFile2" aria-label="Split another song"></span><button id="sNew">New project</button></div>
+    </div>`;
+  drawOverview();
+  drawPH();
+  $('splay').onclick = () => $('play').click();
+  $('sback').onclick = () => seek(Math.max(0, pos - 10));
+  $('sfwd').onclick = () => seek(Math.min(songLen(), pos + 10));
+  $('sreset').onclick = () => { for (const { t } of list) { t.vol = 1; t.mute = false; t.solo = false; } markMixChanged(); applyMix(); touch(); render(); };
+  el.querySelector('.stemlist').oninput = (e) => {
+    const row = e.target.closest('.stem'); if (!row) return; const t = P.tracks[+row.dataset.i];
+    t.vol = +e.target.value; row.querySelector('.nm b').textContent = Math.round(t.vol * 100) + '%'; markMixChanged(); applyMix(); touch();
+  };
+  el.querySelector('.stemlist').onclick = (e) => {
+    const b = e.target.closest('button[data-a]'); if (!b) return; const t = P.tracks[+b.closest('.stem').dataset.i];
+    if (b.dataset.a === 'split') { const buf = buffers.get(t.assetId); if (buf) runSeparation(buf, t.name, t.offset, t); else msg('That track is still loading.'); return; }
+    t[b.dataset.a] = !t[b.dataset.a]; markMixChanged(); applyMix(); touch(); render();
+  };
+  $('sClick').onchange = (e) => { $('clickOn').checked = e.target.checked; $('clickOn').dispatchEvent(new Event('change')); };
+  $('sBpm').onchange = (e) => { $('bpm').value = e.target.value; $('bpm').dispatchEvent(new Event('change')); };
+  $('sTap').onclick = () => $('tap').click();
+  $('sMix').onchange = (e) => useMix(e.target.value);
+  $('sMixSave').onclick = () => $('mixSave').click();
+  $('sWav').onclick = () => doExport('wav');
+  $('sMp3').onclick = () => doExport('mp3');
+  $('sFile2').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; await openProject(newProject()); aiSplit(f); };
+  $('sFile3').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; await openProject(newProject()); aiSplit(f); };
+  $('sNew').onclick = async () => { await openProject(newProject()); await save(); };
+  const ov = $('ov');
+  const seekAt = (x) => { const r = ov.getBoundingClientRect(); seek(Math.max(0, Math.min(1, (x - r.left) / r.width)) * songLen()); };
+  let down = false;
+  ov.onpointerdown = (e) => { down = true; ov.setPointerCapture(e.pointerId); seekAt(e.clientX); };
+  ov.onpointerup = (e) => { if (down) { down = false; } };
+}
+function drawOverview() {
+  const ov = $('ov'); if (!ov) return; const cv = ov.querySelector('canvas'), L = songLen(); if (!L) return;
+  const w = Math.max(1, ov.clientWidth), h = ov.clientHeight; cv.width = w * 2; cv.height = h * 2;
+  const g = cv.getContext('2d'); g.scale(2, 2);
+  const src = P.tracks.filter((t) => peaks.has(t.assetId));
+  const col = new Float32Array(w);
+  for (const t of src) { if (src.length > 1 && t.source === 'orig') continue; const pk = peaks.get(t.assetId); for (let x = 0; x < w; x++) { const tm = x / w * L - t.offset; if (tm < 0) continue; const j = Math.floor(tm * 200); if (j < pk.length) col[x] += pk[j] * (audible(t) ? t.vol : 0.15); } }
+  let mx = 0; for (const v of col) mx = Math.max(mx, v); mx = mx || 1;
+  g.fillStyle = '#2f8f52';
+  for (let x = 0; x < w; x += 2) { const y = Math.max(1, col[x] / mx * h * 0.45); g.fillRect(x, h / 2 - y, 1.4, y * 2); }
+}
+function drawWave(el, t) {
+  const pk = peaks.get(t.assetId); if (!pk) return;
+  const cv = el.querySelector('canvas'); const w = Math.min(Math.max(1, Math.round(el.clientWidth)), 16000), h = Math.max(1, el.clientHeight);
+  cv.width = w; cv.height = h; const g = cv.getContext('2d'); g.fillStyle = t.color;
+  const mid = h / 2, per = pk.length / w;
+  for (let x = 0; x < w; x++) { let m = 0; const s = Math.floor(x * per), e = Math.max(s + 1, Math.floor((x + 1) * per)); for (let j = s; j < e && j < pk.length; j++) if (pk[j] > m) m = pk[j]; const y = Math.max(0.5, m * mid * 0.95); g.fillRect(x, mid - y, 1, y * 2); }
+}
+function drawPH(follow) {
+  if (view === 'simple') { const L = songLen(), pr = document.querySelector('#simple .prog'), tm = $('stime'); if (pr && L) pr.style.width = Math.min(100, Math.max(0, pos) / L * 100) + '%'; if (tm) tm.textContent = (playing && ctx && ctx.currentTime < countInEnd ? 'Count ' + Math.ceil((countInEnd - ctx.currentTime) / spb()) : fmt(Math.max(0, pos))) + ' / ' + fmt(L); const pb = $('splay'); if (pb) pb.textContent = playing ? '❚❚' : '▶'; return; }
+  const ph = $('ph'); if (!ph) { $('time').textContent = fmt(pos); return; }
+  ph.style.left = Math.max(0, pos) * pps + 'px';
+  if (!playing) $('time').textContent = fmt(pos);
+  if (follow) { const sc = $('scroller'), x = pos * pps; if (x > sc.scrollLeft + sc.clientWidth - 40 || x < sc.scrollLeft) sc.scrollLeft = x - 60; }
+}
+
+/* ---------- events: track headers ---------- */
+$('heads').addEventListener('input', (e) => {
+  const th = e.target.closest('.th'); if (!th) return; const t = P.tracks[+th.dataset.i], k = e.target.dataset.k; if (!k) return;
+  if (k === 'vol' || k === 'pan') { t[k] = +e.target.value; applyMix(); markMixChanged(); }
+  else if (k === 'color') { t.color = e.target.value; th.querySelector('.sw').style.background = t.color; const c = document.querySelector(`.clip[data-i="${th.dataset.i}"]`); if (c) { c.style.borderColor = t.color; c.style.background = t.color + '33'; drawWave(c, t); } }
+  else if (k === 'name') { t.name = e.target.value; const c = document.querySelector(`.clip[data-i="${th.dataset.i}"] span`); if (c) c.textContent = t.name; }
+  touch();
+});
+$('heads').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-a]'); if (!btn) return;
+  const i = +btn.closest('.th').dataset.i, t = P.tracks[i], a = btn.dataset.a;
+  if (a === 'mute') { t.mute = !t.mute; markMixChanged(); }
+  if (a === 'solo') { t.solo = !t.solo; markMixChanged(); }
+  if (a === 'left' || a === 'right') { t.offset = Math.max(0, +(t.offset + (a === 'left' ? -0.01 : 0.01)).toFixed(3)); restartIfPlaying(); }
+  if (a === 'del') { if (playing) stop(); P.tracks.splice(i, 1); nodes.get(t.id)?.pan.disconnect(); nodes.delete(t.id); }
+  if (a === 'split') { const b = buffers.get(t.assetId); if (b) runSeparation(b, t.name, t.offset, t); return; }
+  applyMix(); touch(); render();
+});
+function markMixChanged() { if (P.mixId) { P.mixId = ''; $('mixSel').value = ''; $('mixDel').disabled = true; } }
+
+/* ---------- clip drag ---------- */
+let drag = null;
+$('lanes').addEventListener('pointerdown', (e) => {
+  const clip = e.target.closest('.clip');
+  if (!clip) { if (e.target.closest('#ruler')) { const r = $('lanes').getBoundingClientRect(); seek((e.clientX - r.left) / pps); } return; }
+  const t = P.tracks[+clip.dataset.i];
+  drag = { clip, t, x: e.clientX, start: t.offset, moved: false };
+  clip.setPointerCapture(e.pointerId); clip.classList.add('drag');
+});
+$('lanes').addEventListener('pointermove', (e) => {
+  if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 2) drag.moved = true;
+  let o = Math.max(0, drag.start + dx / pps);
+  if (e.shiftKey && P.clickOn) { o = P.clickOffset + Math.round((o - P.clickOffset) / spb()) * spb(); o = Math.max(0, o); }
+  drag.t.offset = +o.toFixed(3); drag.clip.style.left = drag.t.offset * pps + 'px';
+  $('time').textContent = 'Start ' + fmt(drag.t.offset);
+});
+const endDrag = () => { if (!drag) return; drag.clip.classList.remove('drag'); if (drag.moved) { touch(); restartIfPlaying(); } drag = null; if (!playing) drawPH(); };
+$('lanes').addEventListener('pointerup', endDrag); $('lanes').addEventListener('pointercancel', endDrag);
+
+/* ---------- transport & click controls ---------- */
+$('play').onclick = () => playing ? stop() : play(true);
+$('stop').onclick = () => { stop(true); $('scroller').scrollLeft = 0; };
+document.addEventListener('keydown', (e) => { if (e.code === 'Space' && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); $('play').click(); } });
+const clickFields = { bpm: (v) => Math.min(300, Math.max(30, +v || 120)), ts: (v) => v, countIn: (v) => +v, clickVol: (v) => +v, clickSound: (v) => v, clickOffset: (v) => +v || 0 };
+for (const [k, f] of Object.entries(clickFields)) $(k).addEventListener('change', () => { P[k] = f($(k).value); touch(); render(); restartIfPlaying(); });
+$('clickVol').addEventListener('input', () => { P.clickVol = +$('clickVol').value; touch(); });
+$('clickOn').onchange = () => { P.clickOn = $('clickOn').checked; if (playing) nextBeat = beatIndexAt(pos); touch(); };
+$('expClick').onchange = () => { P.expClick = $('expClick').checked; touch(); };
+let taps = [];
+$('tap').onclick = () => { const n = performance.now(); taps = taps.filter((x) => n - x < 2500); taps.push(n); if (taps.length >= 3) { const d = (taps.at(-1) - taps[0]) / (taps.length - 1); P.bpm = +(60000 / d).toFixed(1); $('bpm').value = P.bpm; touch(); render(); } };
+$('zoom').oninput = () => { const sc = $('scroller'), center = (sc.scrollLeft + sc.clientWidth / 2) / pps; pps = +$('zoom').value; render(); sc.scrollLeft = center * pps - sc.clientWidth / 2; };
+$('vSimple').onclick = () => setView('simple');
+$('vStudio').onclick = () => setView('studio');
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (view === 'simple') drawOverview(); }, 150); });
+$('pname').onchange = () => { P.name = $('pname').value.trim() || 'Untitled project'; touch(); };
+$('saveBtn').onclick = async () => { await save(); msg('Project saved in this browser.'); };
+
+/* ---------- mixes ---------- */
+function ask(title, value) {
+  return new Promise((res) => {
+    $('askTitle').textContent = title; $('askInput').value = value || ''; $('askDlg').showModal(); $('askInput').select();
+    const done = (v) => { $('askDlg').close(); $('askOk').onclick = $('askCancel').onclick = null; res(v); };
+    $('askOk').onclick = (e) => { e.preventDefault(); done($('askInput').value.trim()); };
+    $('askCancel').onclick = () => done(null);
+  });
+}
+$('mixSave').onclick = async () => {
+  const name = await ask('Name this mix', 'Mix ' + (P.mixes.length + 1)); if (!name) return;
+  const m = { id: uid(), name, clickOn: P.clickOn, clickVol: P.clickVol, tracks: Object.fromEntries(P.tracks.map((t) => [t.id, { vol: t.vol, pan: t.pan, mute: t.mute, solo: t.solo }])) };
+  P.mixes.push(m); P.mixId = m.id; touch(); render(); msg(`Saved mix "${name}".`);
+};
+$('mixSel').onchange = () => useMix($('mixSel').value);
+function useMix(id) {
+  const m = P.mixes.find((x) => x.id === id); P.mixId = m ? m.id : '';
+  if (m) { for (const t of P.tracks) Object.assign(t, m.tracks[t.id] || { mute: true, solo: false }); P.clickOn = m.clickOn; P.clickVol = m.clickVol; }
+  applyMix(); touch(); render();
+}
+$('mixDel').onclick = () => { P.mixes = P.mixes.filter((m) => m.id !== P.mixId); P.mixId = ''; touch(); render(); };
+
+/* ---------- uploads ---------- */
+async function addFiles(files) {
+  files = [...files]; if (!files.length) return;
+  let ok = 0;
+  for (const f of files) { msg(`Adding ${f.name}…`); try { await addTrackFromBlob(f, baseName(f.name)); ok++; } catch (e) { msg(`Could not read ${f.name}. Try MP3, WAV, FLAC, OGG or M4A.`, true); } }
+  applyMix(); touch(); render(); if (ok) msg(`Added ${ok} track${ok > 1 ? 's' : ''}.`);
+}
+$('addFiles').onchange = (e) => { addFiles(e.target.files); e.target.value = ''; };
+$('aiFile').onchange = (e) => { aiSplit(e.target.files[0]); e.target.value = ''; };
+
+/* ---------- AI separation ---------- */
+let worker = null, busy = false;
+const STEMS = [['vocals', 'Vocals', '#ff5d8f'], ['drums', 'Drums', '#ff6b3d'], ['bass', 'Bass', '#4aa8ff'], ['other', 'Other instruments (guitar, keys…)', '#ffd23d']];
+async function aiSplit(file) {
+  if (!file) return;
+  if (busy) { msg('A separation is already running.'); return; }
+  try {
+    msg(''); const b = await decode(file);
+    const orig = await addTrackFromBlob(file, baseName(file.name) + ' (original)', { buffer: b, source: 'orig' });
+    if (!P.tracks.some((t) => t !== orig) && P.name === 'Untitled project') P.name = baseName(file.name);
+    touch(); render(); runSeparation(b, baseName(file.name), 0, orig);
+  } catch (e) { msg(`Could not read ${file.name}.`, true); }
+}
+function runSeparation(buffer, label, offset, origTrack) {
+  if (busy) { msg('A separation is already running.'); return; }
+  busy = true;
+  const job = $('job'); job.style.display = 'block'; $('jobTitle').textContent = `Separating "${label}"`; $('jobBar').style.width = '0%';
+  $('jobText').textContent = 'Starting the AI model…';
+  if (!worker) worker = new Worker(new URL('./sep/worker.js', location.href), { type: 'module' });
+  const t0 = performance.now();
+  worker.onmessage = async (e) => {
+    const d = e.data;
+    if (d.type === 'status') {
+      if (d.phase === 'download') { $('jobText').textContent = `Downloading the Demucs model, ${(d.done / 1e6).toFixed(0)} of ${(d.total / 1e6).toFixed(0)} MB (first time only)`; $('jobBar').style.width = (d.done / d.total * 100).toFixed(1) + '%'; }
+      if (d.phase === 'init') { $('jobText').textContent = 'Loading the model onto your GPU…'; $('jobBar').style.width = '100%'; }
+      if (d.phase === 'run') { const p = d.total ? d.done / d.total : 0; const el = (performance.now() - t0) / 1000; $('jobText').textContent = `Separating with ${d.provider === 'webgpu' ? 'your GPU (WebGPU)' : 'your CPU (slower)'}: ${Math.round(p * 100)}%`; $('jobBar').style.width = (p * 100).toFixed(1) + '%'; }
+    } else if (d.type === 'done') {
+      $('jobText').textContent = 'Saving stems…';
+      const at = P.tracks.indexOf(origTrack);
+      const made = [];
+      for (const [key, name, color] of STEMS) {
+        const [l, r] = d.stems[key];
+        const ab = new AudioBuffer({ numberOfChannels: 2, length: l.length, sampleRate: SR }); ab.copyToChannel(l, 0); ab.copyToChannel(r, 1);
+        const t = await addTrackFromBlob(wav16([l, r], SR), `${name}`, { buffer: ab, source: 'ai', color, offset });
+        P.tracks.pop(); made.push(t);
+      }
+      P.tracks.splice(at >= 0 ? at + 1 : P.tracks.length, 0, ...made);
+      if (origTrack) { origTrack.mute = true; if (origTrack.source !== 'orig') { origTrack.source = 'orig'; if (!/original/i.test(origTrack.name)) origTrack.name += ' (original)'; } }
+      busy = false; job.style.display = 'none'; applyMix(); touch(); render();
+      msg(`Done. "${label}" is now ${made.length} stem tracks. The original is muted so you hear only the stems.`);
+    } else if (d.type === 'error') {
+      busy = false; job.style.display = 'none';
+      msg('AI separation failed in this browser: ' + d.message + '. It needs a recent desktop Chrome, Edge or Safari with enough memory; phones often run out.', true);
+    }
+  };
+  worker.onerror = (e) => { busy = false; job.style.display = 'none'; msg('The AI model could not start in this browser (' + (e.message || 'worker error') + ').', true); };
+  const l = buffer.getChannelData(0).slice(), r = (buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : buffer.getChannelData(0)).slice();
+  worker.postMessage({ type: 'separate', id: uid(), left: l, right: r }, [l.buffer, r.buffer]);
+}
+
+/* ---------- export ---------- */
+let dl = null;
+async function render2(includeClick) {
+  const len = songLen(); if (!len) throw new Error('Nothing to export yet.');
+  const c = new OfflineAudioContext(2, Math.ceil((len + 0.5) * SR), SR);
+  const m = c.createGain(); m.connect(c.destination);
+  for (const t of P.tracks) {
+    const b = buffers.get(t.assetId); if (!b || !audible(t)) continue;
+    const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = b; g.gain.value = t.vol; p.pan.value = t.pan;
+    s.connect(g); g.connect(p); p.connect(m); s.start(t.offset);
+  }
+  if (includeClick) { const bpb = beatsPerBar(); for (let n = beatIndexAt(0); ; n++) { const at = P.clickOffset + n * spb(); if (at > len) break; clickAt(c, m, at, ((n % bpb) + bpb) % bpb === 0); } }
+  const out = await c.startRendering();
+  const L = out.getChannelData(0), R = out.getChannelData(1); let pk = 0; for (let i = 0; i < L.length; i++) pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i]));
+  if (pk > 0.99) { const k = 0.99 / pk; for (let i = 0; i < L.length; i++) { L[i] *= k; R[i] *= k; } }
+  return [L, R];
+}
+function loadLame() { return window.lamejs ? Promise.resolve() : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js'; s.onload = res; s.onerror = () => rej(new Error('MP3 encoder failed to load')); document.head.appendChild(s); }); }
+async function mp3(chs) {
+  await loadLame(); const enc = new lamejs.Mp3Encoder(2, SR, 256), parts = [], B = 1152;
+  const toI = (a) => { const o = new Int16Array(a.length); for (let i = 0; i < a.length; i++) o[i] = Math.max(-1, Math.min(1, a[i])) * 32767; return o; };
+  const L = toI(chs[0]), R = toI(chs[1]);
+  for (let i = 0; i < L.length; i += B) { const d = enc.encodeBuffer(L.subarray(i, i + B), R.subarray(i, i + B)); if (d.length) parts.push(new Uint8Array(d)); if (i % (B * 400) === 0) await new Promise((r) => setTimeout(r)); }
+  const f = enc.flush(); if (f.length) parts.push(new Uint8Array(f));
+  return new Blob(parts, { type: 'audio/mpeg' });
+}
+async function doExport(kind) {
+
+  const btn = $(kind === 'wav' ? 'expWav' : 'expMp3'); btn.disabled = true; const old = btn.textContent; btn.textContent = 'Rendering…';
+  try {
+    const chs = await render2(P.expClick);
+    const blob = kind === 'wav' ? wav16(chs, SR) : await mp3(chs);
+    const mixName = P.mixes.find((m) => m.id === P.mixId)?.name;
+    const filename = (P.name + (mixName ? ' - ' + mixName : '')).replace(/[\\/:*?"<>|]+/g, '') + '.' + kind;
+    if (dl) await dl.save({ filename, data: blob });
+    else { const u = URL.createObjectURL(blob), x = document.createElement('a'); x.href = u; x.download = filename; document.body.appendChild(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+    msg(`Exported ${filename}.`);
+  } catch (e) { if (e?.code !== 'declined' && e?.name !== 'AbortError') msg('Export failed: ' + (e.message || e), true); }
+  btn.disabled = false; btn.textContent = old;
+}
+$('expWav').onclick = () => doExport('wav');
+$('expMp3').onclick = () => doExport('mp3');
+
+/* ---------- projects ---------- */
+async function openProject(p) {
+  if (playing) stop(true);
+  if (dirty) await save();
+  P = Object.assign(newProject(), p); pos = 0;
+  for (const n of nodes.values()) n.pan.disconnect(); nodes.clear();
+  render();
+  try { localStorage.setItem('mt-last', P.id); } catch {}
+  for (const t of P.tracks) { try { await loadAsset(t.assetId); } catch { msg(`Audio for "${t.name}" is missing from this browser.`, true); } }
+  render();
+}
+async function listProjects() {
+  const all = (await getAllP()).sort((a, b) => b.updated - a.updated);
+  if (!all.some((p) => p.id === P.id)) all.unshift(P);
+  $('plist').innerHTML = all.map((p) => `<div class="prow ${p.id === P.id ? 'cur' : ''}" data-id="${esc(p.id)}"><div class="nm">${esc(p.name)}<small>${p.tracks.length} tracks · ${p.mixes.length} mixes · ${new Date(p.updated).toLocaleString()}</small></div>
+    <button data-a="open">Open</button><button data-a="ren">Rename</button><button data-a="dup">Duplicate</button><button data-a="del">Delete</button></div>`).join('');
+  $('plist').onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return; const id = b.closest('.prow').dataset.id;
+    const p = id === P.id ? P : all.find((x) => x.id === id); const a = b.dataset.a;
+    if (a === 'open') { $('projDlg').close(); await openProject(p); return; }
+    if (a === 'ren') { $('projDlg').close(); const n = await ask('Rename project', p.name); if (n) { p.name = n; p.updated = Date.now(); if (p === P) render(); await putP(JSON.parse(JSON.stringify(p))); } $('projDlg').showModal(); }
+    if (a === 'dup') { const c = JSON.parse(JSON.stringify(p)); c.id = uid(); c.name = p.name + ' copy'; c.created = c.updated = Date.now(); const map = {}; c.tracks.forEach((t) => { const n = uid(); map[t.id] = n; t.id = n; }); c.mixes.forEach((m) => { m.id = uid(); m.tracks = Object.fromEntries(Object.entries(m.tracks).map(([k, v]) => [map[k], v])); }); c.mixId = ''; await putP(c); }
+    if (a === 'del') { if (b.dataset.sure) { await delP(id); if (id === P.id) await openProject(newProject()); } else { b.dataset.sure = 1; b.textContent = 'Sure?'; return; } }
+    listProjects();
+  };
+}
+$('projBtn').onclick = async () => { if (dirty) await save(); await listProjects(); $('projDlg').showModal(); };
+$('closeProj').onclick = () => $('projDlg').close();
+$('newProj').onclick = async () => { $('projDlg').close(); await openProject(newProject()); await save(); };
+
+/* ---------- boot ---------- */
+(async () => {
+  render();
+  try {
+    const all = await getAllP(); let last = null; try { last = localStorage.getItem('mt-last'); } catch {}
+    const p = all.find((x) => x.id === last) || all.sort((a, b) => b.updated - a.updated)[0];
+    if (p) await openProject(p);
+  } catch (e) { msg('This browser is blocking storage, so projects will not be kept after you close the page.', true); }
+  try { if (window.claude?.use) dl = await window.claude.use('downloads'); } catch {}
+
+})();
+addEventListener('beforeunload', () => { if (dirty) save(); });
+}
+</script>
+</body>
+</html>
